@@ -19,7 +19,7 @@ def main() -> None:
     db = sqlite3.connect(str(HUB_DB))
     rows = db.execute(
         """
-        SELECT c.id, c.status, c.scheduled_at, c.title, c.caption, p.name, p.affiliate_url, p.est_commission
+        SELECT c.id, c.status, c.scheduled_at, c.title, c.caption, p.name, p.affiliate_url, p.est_commission_idr
         FROM content_items c
         LEFT JOIN affiliate_products p ON p.id = c.affiliate_product_id
         WHERE c.affiliate_product_id IS NOT NULL AND lower(c.platform) = 'shopee'
