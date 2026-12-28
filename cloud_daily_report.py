@@ -136,6 +136,7 @@ def save_snapshot(data: dict[str, Any], now: datetime) -> None:
     STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
     snap = {
         "updated_at": now.isoformat(),
+        "last_sent_date_wib": now.strftime("%Y-%m-%d"),
         "subs": data["subs"],
         "total_views": data["total_views"],
         "videos": {v["id"]: {"views": v["views"], "likes": v["likes"], "comments": v["comments"]} for v in data["public_videos"]},
@@ -257,7 +258,13 @@ def main() -> None:
     args = parser.parse_args()
 
     now = datetime.now(WIB)
+    today_wib = now.strftime("%Y-%m-%d")
     prev = load_prev_snapshot()
+    event_name = os.environ.get("GITHUB_EVENT_NAME", "").strip()
+    if not args.dry_run and event_name == "schedule" and prev.get("last_sent_date_wib") == today_wib:
+        print(f"SKIP_ALREADY_SENT_TODAY: {today_wib} (backup cron no-op)")
+        return
+
     yt_data = None
     yt_err = None
     try:

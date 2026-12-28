@@ -2,8 +2,10 @@ name: Brief Story & Shopee Daily Telegram Report
 
 on:
   schedule:
-    # 02:00 UTC = 09:00 WIB (Asia/Jakarta) every day
-    - cron: "0 2 * * *"
+    # Off-peak odd minutes (avoid GitHub's congested :00 UTC top-of-hour queue!)
+    # 01:47 UTC = 08:47 WIB (primary), 02:17 UTC = 09:17 WIB (backup if GitHub drops first)
+    - cron: "47 1 * * *"
+    - cron: "17 2 * * *"
   workflow_dispatch:
 
 permissions:
