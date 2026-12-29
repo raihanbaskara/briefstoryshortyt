@@ -1,7 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
   "functions": {
     "api/trigger-daily.ts": {
+      "includeFiles": "shopee_stock.json",
       "experimentalTriggers": [
         {
           "type": "schedule/v1beta"

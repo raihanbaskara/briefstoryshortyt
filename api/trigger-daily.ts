@@ -1,32 +1,227 @@
 import { handleSchedule } from '@vercel/schedules';
+import fs from 'node:fs';
+import path from 'node:path';
 
-export const POST = handleSchedule(async (metadata) => {
-  const token = process.env.GITHUB_DISPATCH_TOKEN;
-  if (!token) {
-    throw new Error('Missing GITHUB_DISPATCH_TOKEN env var');
+interface StockItem {
+  product_name?: string;
+  title?: string;
+  affiliate_url?: string;
+  caption?: string;
+}
+
+function esc(s: string): string {
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function wibDateKey(d: Date): string {
+  const shifted = new Date(d.getTime() + 7 * 3600 * 1000);
+  return shifted.toISOString().slice(0, 10);
+}
+
+function wibFmt(d: Date): { header: string; dayOfYear: number } {
+  const shifted = new Date(d.getTime() + 7 * 3600 * 1000);
+  const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const hh = String(shifted.getUTCHours()).padStart(2, '0');
+  const mm = String(shifted.getUTCMinutes()).padStart(2, '0');
+  const header = `${days[shifted.getUTCDay()]}, ${String(shifted.getUTCDate()).padStart(2, '0')} ${months[shifted.getUTCMonth()]} ${shifted.getUTCFullYear()} · ${hh}:${mm} WIB`;
+  const startOfYear = Date.UTC(shifted.getUTCFullYear(), 0, 0);
+  const dayOfYear = Math.floor((shifted.getTime() - startOfYear) / 86400000);
+  return { header, dayOfYear };
+}
+
+function wibDayLabel(d: Date): string {
+  const shifted = new Date(d.getTime() + 7 * 3600 * 1000);
+  const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return `${days[shifted.getUTCDay()]} ${String(shifted.getUTCDate()).padStart(2, '0')} ${months[shifted.getUTCMonth()]}`;
+}
+
+function wibTimeLabel(iso: string): string {
+  const d = new Date(iso);
+  const shifted = new Date(d.getTime() + 7 * 3600 * 1000);
+  return `${String(shifted.getUTCHours()).padStart(2, '0')}:${String(shifted.getUTCMinutes()).padStart(2, '0')} WIB`;
+}
+
+async function getAccessToken(): Promise<string> {
+  const tokRaw = (process.env.YOUTUBE_TOKEN_JSON || '').trim();
+  if (!tokRaw) throw new Error('YOUTUBE_TOKEN_JSON env var missing');
+  const info = JSON.parse(tokRaw);
+
+  let clientId = info.client_id;
+  let clientSecret = info.client_secret;
+  let tokenUri = info.token_uri || 'https://oauth2.googleapis.com/token';
+
+  const csRaw = (process.env.YOUTUBE_CLIENT_SECRET || '').trim();
+  if (csRaw && (!clientId || !clientSecret)) {
+    const cs = JSON.parse(csRaw);
+    const inner = cs.installed || cs.web || cs;
+    clientId = clientId || inner.client_id;
+    clientSecret = clientSecret || inner.client_secret;
+    tokenUri = inner.token_uri || tokenUri;
   }
 
-  const url =
-    'https://api.github.com/repos/raihanbaskara/briefstoryshortyt/actions/workflows/daily_report.yml/dispatches';
-
-  const res = await fetch(url, {
+  const refreshRes = await fetch(tokenUri, {
     method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      Accept: 'application/vnd.github+json',
-      'X-GitHub-Api-Version': '2022-11-28',
-      'Content-Type': 'application/json',
-      'User-Agent': 'briefstory-vercel-schedule',
-    },
-    body: JSON.stringify({ ref: 'main' }),
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      client_id: clientId,
+      client_secret: clientSecret,
+      refresh_token: info.refresh_token,
+      grant_type: 'refresh_token',
+    }),
   });
 
-  if (!res.ok) {
-    const body = await res.text();
-    throw new Error(`GitHub dispatch failed (${res.status}): ${body}`);
+  if (!refreshRes.ok) {
+    throw new Error(`OAuth refresh failed (${refreshRes.status}): ${await refreshRes.text()}`);
+  }
+  const j = (await refreshRes.json()) as { access_token: string };
+  return j.access_token;
+}
+
+async function ytGet(endpoint: string, token: string): Promise<any> {
+  const r = await fetch(`https://www.googleapis.com/youtube/v3/${endpoint}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!r.ok) throw new Error(`YouTube API ${endpoint} failed (${r.status}): ${await r.text()}`);
+  return r.json();
+}
+
+export const POST = handleSchedule(async (metadata) => {
+  const tgToken = (process.env.TELEGRAM_BOT_TOKEN || '').trim();
+  const tgChat = (process.env.TELEGRAM_CHAT_ID || '').trim();
+  if (!tgToken || !tgChat) throw new Error('Missing Telegram env vars');
+
+  const now = new Date();
+  const { header, dayOfYear } = wibFmt(now);
+  const lines: string[] = [
+    '<b>📊 Laporan Harian Brief Story &amp; Shopee</b>',
+    `<i>${esc(header)} · via Vercel 24/7</i>`,
+    '',
+  ];
+
+  try {
+    const accessToken = await getAccessToken();
+    const chRes = await ytGet('channels?part=snippet,statistics,contentDetails&mine=true', accessToken);
+    const ch = chRes.items[0];
+    const subs = Number(ch.statistics.subscriberCount || 0);
+    const totalViews = Number(ch.statistics.viewCount || 0);
+    const uploadsId = ch.contentDetails.relatedPlaylists.uploads;
+
+    const plRes = await ytGet(
+      `playlistItems?part=contentDetails&playlistId=${encodeURIComponent(uploadsId)}&maxResults=25`,
+      accessToken
+    );
+    const vids = (plRes.items || []).map((x: any) => x.contentDetails.videoId).join(',');
+    const vRes = await ytGet(`videos?part=snippet,statistics,status&id=${encodeURIComponent(vids)}`, accessToken);
+
+    const publicVids: Array<{ id: string; title: string; publishedAt: string; views: number; likes: number; comments: number }> = [];
+    const pubDates = new Map<string, { time: string; title: string }>();
+    const schedDates = new Map<string, { time: string; title: string }>();
+
+    for (const it of vRes.items || []) {
+      const sn = it.snippet;
+      const st = it.status;
+      const sc = it.statistics || {};
+      if (st.privacyStatus === 'public') {
+        publicVids.push({
+          id: it.id,
+          title: sn.title,
+          publishedAt: sn.publishedAt || '',
+          views: Number(sc.viewCount || 0),
+          likes: Number(sc.likeCount || 0),
+          comments: Number(sc.commentCount || 0),
+        });
+        if (sn.publishedAt) {
+          pubDates.set(wibDateKey(new Date(sn.publishedAt)), { time: wibTimeLabel(sn.publishedAt), title: sn.title });
+        }
+      } else if (st.publishAt) {
+        schedDates.set(wibDateKey(new Date(st.publishAt)), { time: wibTimeLabel(st.publishAt), title: sn.title });
+      }
+    }
+
+    publicVids.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+
+    lines.push('<b>🎬 YouTube @briefstory_id</b>');
+    lines.push(`• Subs: <b>${subs.toLocaleString('en-US')}</b> | Total Views: <b>${totalViews.toLocaleString('en-US')}</b>`);
+    lines.push('');
+    lines.push('<b>🔥 5 Video Publik Terbaru:</b>');
+    for (const v of publicVids.slice(0, 5)) {
+      const lr = v.views ? ((v.likes / v.views) * 100).toFixed(1) : '0.0';
+      const shortT = v.title.replace(' #shorts', '').slice(0, 46);
+      lines.push(`• ${esc(shortT)}\n   👁 ${v.views.toLocaleString('en-US')} | 👍 ${v.likes} (${lr}%) | 💬 ${v.comments}`);
+    }
+
+    lines.push('');
+    lines.push('<b>📅 Jadwal 5 Hari (12:00 WIB):</b>');
+    const emptyDays: string[] = [];
+    for (let d = 0; d < 5; d++) {
+      const dt = new Date(now.getTime() + d * 86400000);
+      const key = wibDateKey(dt);
+      const label = wibDayLabel(dt);
+      if (schedDates.has(key)) {
+        const s = schedDates.get(key)!;
+        lines.push(`• ✅ <b>${esc(label)}</b> ${esc(s.time)} — ${esc(s.title.slice(0, 38))}`);
+      } else if (pubDates.has(key)) {
+        const p = pubDates.get(key)!;
+        lines.push(`• 🟢 <b>${esc(label)}</b> (Sudah Tayang) — ${esc(p.title.slice(0, 36))}`);
+      } else {
+        emptyDays.push(label);
+        lines.push(`• ⚠️ <b>${esc(label)}</b> 12:00 WIB — <b>KOSONG!</b>`);
+      }
+    }
+
+    if (emptyDays.length > 0) {
+      lines.push(`\n👉 <b>Prioritas hari ini:</b> Isi slot kosong <b>${esc(emptyDays[0])}</b> pakai resep <i>Upgrade v3.0</i>!`);
+    } else {
+      lines.push('\n✅ Antrean 5 hari penuh! Cek komentar & pin pertanyaan di video terbaru.');
+    }
+  } catch (err: any) {
+    lines.push('<b>⚠️ YouTube API Perlu Perhatian</b>');
+    lines.push(`<code>${esc(String(err?.message || err).slice(0, 240))}</code>`);
   }
 
-  console.log(
-    `DISPATCH_OK name=${metadata.name} exec=${metadata.executionId} scheduledAt=${metadata.scheduledAt.toISOString()}`
-  );
+  // Shopee Affiliate stock rotation
+  try {
+    const stockPath = path.join(process.cwd(), 'shopee_stock.json');
+    if (fs.existsSync(stockPath)) {
+      const stock = JSON.parse(fs.readFileSync(stockPath, 'utf-8')) as { drive_folder_url?: string; items?: StockItem[] };
+      const items = stock.items || [];
+      lines.push('');
+      lines.push(`<b>🛒 Stok Shopee Affiliate Siap Posting (${items.length} video)</b>`);
+      if (stock.drive_folder_url) {
+        lines.push(`📂 <a href="${esc(stock.drive_folder_url)}">Buka Folder Google Drive Publik</a>`);
+      }
+      if (items.length > 0) {
+        const idx = dayOfYear % items.length;
+        const picks = items.length > 1 ? [items[idx], items[(idx + 1) % items.length]] : [items[idx]];
+        for (const it of picks) {
+          lines.push(
+            `\n• <b>${esc(it.product_name || it.title || '')}</b>\n  🔗 ${esc(it.affiliate_url || '-')}\n  📝 <code>${esc(it.caption || '')}</code>`
+          );
+        }
+      }
+    }
+  } catch {
+    // Non-fatal
+  }
+
+  const tgRes = await fetch(`https://api.telegram.org/bot${tgToken}/sendMessage`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      chat_id: tgChat,
+      text: lines.join('\n').slice(0, 4000),
+      parse_mode: 'HTML',
+      disable_web_page_preview: true,
+    }),
+  });
+  if (!tgRes.ok) {
+    throw new Error(`Telegram sendMessage failed (${tgRes.status}): ${await tgRes.text()}`);
+  }
+  console.log(`VERCEL_DAILY_REPORT_OK exec=${metadata.executionId}`);
 });
