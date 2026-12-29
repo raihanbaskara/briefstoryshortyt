@@ -1,60 +1,71 @@
 {
-  "updated_at": "2026-12-28T11:25:32.272892+07:00",
-  "subs": 23,
-  "total_views": 15318,
+  "updated_at": "2026-12-29T15:42:26.578644+07:00",
+  "last_sent_date_wib": "2026-12-29",
+  "subs": 43,
+  "total_views": 60298,
   "videos": {
+    "fqxE-p8LNTM": {
+      "views": 1398,
+      "likes": 40,
+      "comments": 0
+    },
+    "stYOZmH4m0A": {
+      "views": 1440,
+      "likes": 26,
+      "comments": 0
+    },
     "GCViBvwzxEE": {
-      "views": 6618,
-      "likes": 217,
-      "comments": 1
+      "views": 47280,
+      "likes": 1118,
+      "comments": 41
     },
     "uF599nQkUCs": {
-      "views": 1391,
-      "likes": 20,
+      "views": 1496,
+      "likes": 27,
       "comments": 0
     },
     "nH1X7jBkKZM": {
-      "views": 1474,
-      "likes": 16,
+      "views": 1525,
+      "likes": 19,
       "comments": 0
     },
     "wrPnxmjp6Uk": {
-      "views": 1193,
+      "views": 1206,
       "likes": 23,
       "comments": 0
     },
     "PV-WlB7x1QE": {
-      "views": 1910,
+      "views": 1922,
       "likes": 15,
       "comments": 0
     },
     "qphqY7Vp2sg": {
-      "views": 1305,
+      "views": 1320,
       "likes": 15,
       "comments": 0
     },
     "TLTSXM3tnjg": {
-      "views": 1573,
+      "views": 1583,
       "likes": 16,
       "comments": 0
     },
     "gerlEC4eRKA": {
-      "views": 1305,
+      "views": 1318,
       "likes": 14,
       "comments": 0
     },
     "O5Ro4ymCVcg": {
-      "views": 1250,
+      "views": 1265,
       "likes": 20,
       "comments": 0
     },
     "fZ99uZ29g8I": {
-      "views": 2606,
+      "views": 2614,
       "likes": 45,
       "comments": 0
     },
     "M4Q10DyYtTo": {
-      "views": 1341,
+      "views": 1350,
       "likes": 18,
       "comments": 1
     }
