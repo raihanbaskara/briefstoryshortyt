@@ -9,6 +9,13 @@
           "type": "schedule/v1beta"
         }
       ]
+    },
+    "api/benchmark-50k.ts": {
+      "experimentalTriggers": [
+        {
+          "type": "schedule/v1beta"
+        }
+      ]
     }
   },
   "schedules": {
@@ -16,6 +23,11 @@
       "schedule": "0 9 * * *",
       "timezone": "Asia/Jakarta",
       "function": "api/trigger-daily"
+    },
+    "briefstory-daily-2000-50k-research": {
+      "schedule": "0 20 * * *",
+      "timezone": "Asia/Jakarta",
+      "function": "api/benchmark-50k"
     }
   }
 }
