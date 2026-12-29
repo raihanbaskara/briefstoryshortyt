@@ -117,9 +117,14 @@ export const POST = handleSchedule(async (metadata) => {
       accessToken
     );
     const vids = (plRes.items || []).map((x: any) => x.contentDetails.videoId).join(',');
-    const vRes = await ytGet(`videos?part=snippet,statistics,status&id=${encodeURIComponent(vids)}`, accessToken);
+    const vRes = await ytGet(`videos?part=snippet,statistics,status,contentDetails&id=${encodeURIComponent(vids)}`, accessToken);
 
-    const publicVids: Array<{ id: string; title: string; publishedAt: string; views: number; likes: number; comments: number }> = [];
+    const parseDur = (iso: string): number => {
+      const m = /^PT(?:(\d+)M)?(?:(\d+)S)?/.exec(iso || '');
+      return m ? Number(m[1] || 0) * 60 + Number(m[2] || 0) : 0;
+    };
+
+    const publicVids: Array<{ id: string; title: string; publishedAt: string; durS: number; views: number; likes: number; comments: number }> = [];
     const pubDates = new Map<string, { time: string; title: string }>();
     const schedDates = new Map<string, { time: string; title: string }>();
 
@@ -127,11 +132,13 @@ export const POST = handleSchedule(async (metadata) => {
       const sn = it.snippet;
       const st = it.status;
       const sc = it.statistics || {};
+      const cd = it.contentDetails || {};
       if (st.privacyStatus === 'public') {
         publicVids.push({
           id: it.id,
           title: sn.title,
           publishedAt: sn.publishedAt || '',
+          durS: parseDur(cd.duration || ''),
           views: Number(sc.viewCount || 0),
           likes: Number(sc.likeCount || 0),
           comments: Number(sc.commentCount || 0),
@@ -149,11 +156,29 @@ export const POST = handleSchedule(async (metadata) => {
     lines.push('<b>🎬 YouTube @briefstory_id</b>');
     lines.push(`• Subs: <b>${subs.toLocaleString('en-US')}</b> | Total Views: <b>${totalViews.toLocaleString('en-US')}</b>`);
     lines.push('');
-    lines.push('<b>🔥 5 Video Publik Terbaru:</b>');
+    lines.push('<b>🎯 50K+ Scorecard (5 Video Terbaru):</b>');
     for (const v of publicVids.slice(0, 5)) {
-      const lr = v.views ? ((v.likes / v.views) * 100).toFixed(1) : '0.0';
-      const shortT = v.title.replace(' #shorts', '').slice(0, 46);
-      lines.push(`• ${esc(shortT)}\n   👁 ${v.views.toLocaleString('en-US')} | 👍 ${v.likes} (${lr}%) | 💬 ${v.comments}`);
+      const lrNum = v.views ? (v.likes / v.views) * 100 : 0;
+      const c1k = v.views ? (v.comments / v.views) * 1000 : 0;
+      const shortT = v.title.replace(' #shorts', '').slice(0, 44);
+      let badge = '⚠️ STUCK';
+      let diag = '';
+      if (v.views >= 50000) {
+        badge = '🏆 TEMBUS 50K+';
+      } else if (v.views >= 5000 || lrNum >= 2.5) {
+        badge = '🚀 SINYAL 50K';
+        if (v.comments === 0) diag = ' · Pin komentar sekarang!';
+      } else {
+        const flags: string[] = [];
+        if (v.durS > 50) flags.push(`dur ${v.durS}s>50s`);
+        if (lrNum < 2.2) flags.push('hook kurang misteri');
+        if (v.comments === 0) flags.push('0 cmt');
+        diag = flags.length ? ` · Fix: ${flags.join(', ')}` : '';
+      }
+      lines.push(
+        `• <b>${badge}</b> — ${esc(shortT)}\n` +
+        `   👁 ${v.views.toLocaleString('en-US')} | 👍 ${v.likes} (${lrNum.toFixed(1)}%) | 💬 ${v.comments} (${c1k.toFixed(2)}/1K) | ⏱ ${v.durS}s${esc(diag)}`
+      );
     }
 
     lines.push('');
