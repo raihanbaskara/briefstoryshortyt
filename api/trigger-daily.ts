@@ -9,6 +9,18 @@ interface StockItem {
   caption?: string;
 }
 
+function progressBar(cur: number, target: number, width = 10): string {
+  const pct = Math.max(0, Math.min(1, target > 0 ? cur / target : 0));
+  const filled = Math.round(pct * width);
+  return `${'█'.repeat(filled)}${'░'.repeat(width - filled)} ${(pct * 100).toFixed(1)}%`;
+}
+
+function fmtCompact(n: number): string {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}M`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}K`;
+  return String(n);
+}
+
 function esc(s: string): string {
   return s
     .replace(/&/g, '&amp;')
@@ -113,7 +125,7 @@ export const POST = handleSchedule(async (metadata) => {
     const uploadsId = ch.contentDetails.relatedPlaylists.uploads;
 
     const plRes = await ytGet(
-      `playlistItems?part=contentDetails&playlistId=${encodeURIComponent(uploadsId)}&maxResults=25`,
+      `playlistItems?part=contentDetails&playlistId=${encodeURIComponent(uploadsId)}&maxResults=50`,
       accessToken
     );
     const vids = (plRes.items || []).map((x: any) => x.contentDetails.videoId).join(',');
@@ -124,6 +136,8 @@ export const POST = handleSchedule(async (metadata) => {
       return m ? Number(m[1] || 0) * 60 + Number(m[2] || 0) : 0;
     };
 
+    const cutoff90d = now.getTime() - 90 * 86400000;
+    let views90d = 0;
     const publicVids: Array<{ id: string; title: string; publishedAt: string; durS: number; views: number; likes: number; comments: number }> = [];
     const pubDates = new Map<string, { time: string; title: string }>();
     const schedDates = new Map<string, { time: string; title: string }>();
@@ -134,12 +148,16 @@ export const POST = handleSchedule(async (metadata) => {
       const sc = it.statistics || {};
       const cd = it.contentDetails || {};
       if (st.privacyStatus === 'public') {
+        const vw = Number(sc.viewCount || 0);
+        if (sn.publishedAt && new Date(sn.publishedAt).getTime() >= cutoff90d) {
+          views90d += vw;
+        }
         publicVids.push({
           id: it.id,
           title: sn.title,
           publishedAt: sn.publishedAt || '',
           durS: parseDur(cd.duration || ''),
-          views: Number(sc.viewCount || 0),
+          views: vw,
           likes: Number(sc.likeCount || 0),
           comments: Number(sc.commentCount || 0),
         });
@@ -153,8 +171,18 @@ export const POST = handleSchedule(async (metadata) => {
 
     publicVids.sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
 
+    const remSub1 = Math.max(0, 500 - subs);
+    const remVw1 = Math.max(0, 3_000_000 - views90d);
+    const remSub2 = Math.max(0, 1000 - subs);
+    const remVw2 = Math.max(0, 10_000_000 - views90d);
+    const dailyNeeded = Math.ceil(remVw2 / 90);
+
     lines.push('<b>🎬 YouTube @briefstory_id</b>');
-    lines.push(`• Subs: <b>${subs.toLocaleString('en-US')}</b> | Total Views: <b>${totalViews.toLocaleString('en-US')}</b>`);
+    lines.push(`• Subs: <b>${subs.toLocaleString('en-US')}</b> | Views 90 Hari: <b>${views90d.toLocaleString('en-US')}</b>`);
+    lines.push('');
+    lines.push('<b>💰 Progress Monetisasi Shorts (YPP 90 Hari):</b>');
+    lines.push(`• <b>Tier 1</b> (500 subs · 3M): <code>${progressBar(views90d, 3_000_000)}</code>\n   Kurang <b>${remSub1} subs</b> &amp; <b>${fmtCompact(remVw1)} views</b>`);
+    lines.push(`• <b>Tier 2 AdSense</b> (1K · 10M): <code>${progressBar(views90d, 10_000_000)}</code>\n   Kurang <b>${remSub2} subs</b> &amp; <b>${fmtCompact(remVw2)} views</b> (~${fmtCompact(dailyNeeded)}/hari)`);
     lines.push('');
     lines.push('<b>🎯 50K+ Scorecard (5 Video Terbaru):</b>');
     for (const v of publicVids.slice(0, 5)) {
@@ -201,9 +229,9 @@ export const POST = handleSchedule(async (metadata) => {
     }
 
     if (emptyDays.length > 0) {
-      lines.push(`\n👉 <b>Prioritas hari ini:</b> Isi slot kosong <b>${esc(emptyDays[0])}</b> pakai resep <i>Upgrade v3.0</i>!`);
+      lines.push(`\n👉 <b>Prioritas hari ini:</b> Isi slot kosong <b>${esc(emptyDays[0])}</b> pakai <i>C++ Ricks Clips (35–42s, set 3D custom + zoom)</i>!`);
     } else {
-      lines.push('\n✅ Antrean 5 hari penuh! Cek komentar & pin pertanyaan di video terbaru.');
+      lines.push('\n✅ Antrean 5 hari penuh! Cek komentar & pin pertanyaan pancingan di video terbaru.');
     }
   } catch (err: any) {
     lines.push('<b>⚠️ YouTube API Perlu Perhatian</b>');

@@ -136,15 +136,20 @@ export const POST = handleSchedule(async (metadata) => {
     const todayVid = ownPub.find((x: any) => wibDateKey(x.publishedAt) === todayKey) || ownPub[0];
     if (todayVid) {
       let verdict = '⚠️ DI BAWAH SINYAL 50K';
-      let tip = 'Cek retensi 0:03–0:10 di Studio & hindari spoiler di Shot 1.';
+      const gaps: string[] = [];
+      if (todayVid.durS > 45) gaps.push(`durasi kepanjangan (${todayVid.durS}s > target 35–42s)`);
+      if (todayVid.lr < 2.5) gaps.push(`like rate rendah (${todayVid.lr.toFixed(1)}% < 2.5% → hook/topik kurang nendang)`);
+      if (todayVid.c1k < 0.5) gaps.push(`komentar sepi (${todayVid.c1k.toFixed(2)}/1K → perlu pancingan debat lebih tajam)`);
+
+      let tip = gaps.length ? `Kurang di: ${gaps.join('; ')}.` : 'Cek retensi 0:03–0:10 di Studio & variasi visual 3D custom.';
       if (todayVid.views >= 50000) {
         verdict = '🏆 TEMBUS 50K+!';
-        tip = 'Replikasi persis hook & durasi video ini!';
+        tip = 'Replikasi persis hook, topik debat, & durasi video ini!';
       } else if (todayVid.views >= 5000 || todayVid.lr >= 2.5) {
         verdict = '🚀 SINYAL VIRAL 50K+!';
         tip = todayVid.comments < 3
-          ? 'SEGERA pin & balas komentar pancingan biar tembus gelombang 50K!'
-          : 'Momentum bagus — terus balas komentar baru!';
+          ? 'SEGERA pin & balas komentar pancingan biar tembus gelombang 50K–100K!'
+          : 'Momentum bagus — terus balas komentar baru & siapkan sekuel setipe!';
       }
       lines.push('<b>⏱ Evaluasi Video Terbaru (Cek 8 Jam):</b>');
       lines.push(`• <b>${verdict}</b>`);
@@ -152,7 +157,7 @@ export const POST = handleSchedule(async (metadata) => {
       lines.push(
         `• 👁 <b>${todayVid.views.toLocaleString('en-US')}</b> | 👍 ${todayVid.likes} (<b>${todayVid.lr.toFixed(1)}%</b>) | 💬 ${todayVid.comments} (${todayVid.c1k.toFixed(2)}/1K) | ⏱ ${todayVid.durS}s`
       );
-      lines.push(`• 💡 <i>${esc(tip)}</i>`);
+      lines.push(`• 🔍 <i>${esc(tip)}</i>`);
       lines.push('');
     }
 
@@ -218,7 +223,7 @@ export const POST = handleSchedule(async (metadata) => {
       lines.push('• Belum ada video ≥50K pada klaster kata kunci hari ini (otomatis rotasi klaster besok).');
     }
 
-    lines.push('\n🎯 <b>Target 50K Stabil:</b> Durasi 36–48s · Anti-Spoiler 0–14s · Stayed ≥75% · APV ≥85% · Pin komentar jam 12:00!');
+    lines.push('\n🎯 <b>Target 50K–100K+ (Monetisasi 1K Subs / 10M Views):</b> C++ Ricks Clips 35–42s · Set 3D Custom · Zoom-In/Out · Anti-Spoiler 0–13s · Pin komentar jam 12:00!');
   } catch (err: any) {
     lines.push('<b>⚠️ Error Riset 50K</b>');
     lines.push(`<code>${esc(String(err?.message || err).slice(0, 240))}</code>`);
