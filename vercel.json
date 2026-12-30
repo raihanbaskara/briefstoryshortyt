@@ -16,6 +16,13 @@
           "type": "schedule/v1beta"
         }
       ]
+    },
+    "api/pin-reminder.ts": {
+      "experimentalTriggers": [
+        {
+          "type": "schedule/v1beta"
+        }
+      ]
     }
   },
   "schedules": {
@@ -23,6 +30,11 @@
       "schedule": "0 9 * * *",
       "timezone": "Asia/Jakarta",
       "function": "api/trigger-daily"
+    },
+    "briefstory-daily-1200-pin-reminder": {
+      "schedule": "0 12 * * *",
+      "timezone": "Asia/Jakarta",
+      "function": "api/pin-reminder"
     },
     "briefstory-daily-2000-50k-research": {
       "schedule": "0 20 * * *",
